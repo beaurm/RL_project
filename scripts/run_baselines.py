@@ -29,13 +29,13 @@ def mean_with_confidence_interval(values: np.ndarray) -> str:
 def evaluate(config: EnvConfig, agent: Agent, n_episodes: int, seed: int) -> dict[str, np.ndarray | float]:
     """Play n_episodes at once (one per environment in the batch) until all have ended."""
     simulator = PursuitEvasionSimulator(config, n_envs=n_episodes, seed=seed)
-    observation = simulator.reset()
+    simulator.reset()
     agent.reset(n_episodes, seed + 1)
     episode_return = np.zeros(n_episodes)
     n_steps = 0
     start_time = time.perf_counter()
     while not simulator.finished.all():
-        observation, reward, _, _, _ = simulator.step(agent.act(observation, simulator.state))
+        reward, _, _, _ = simulator.step(agent.act(simulator.state))
         episode_return += reward
         n_steps += 1
     elapsed = time.perf_counter() - start_time

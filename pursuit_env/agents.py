@@ -31,13 +31,11 @@ class Agent(ABC):
         """Called at the start of every run. Override to reset internal memory / randomness."""
 
     @abstractmethod
-    def act(self, observation: dict[str, np.ndarray], state: WorldState) -> np.ndarray:
+    def act(self, state: WorldState) -> np.ndarray:
         """Return pursuer actions, shape (envs, pursuers, 2), values in [-1, 1].
 
-        observation["local"]   one vector per pursuer: what a learned policy should use
-        observation["global"]  whole state as one vector per env: for a centralized critic
-        state                  the raw world state with exact positions: for scripted baselines only
-        (see pursuit_env/observations.py for what the vectors contain)
+        ``state`` is the current world (see state.py). A neural-network agent
+        can turn it into input vectors with pursuit_env/observations.py.
         """
 
 

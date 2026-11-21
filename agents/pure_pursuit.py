@@ -1,7 +1,4 @@
-"""Each pursuer flies at max speed toward the current position of its nearest evader.
-
-Scripted: reads the exact world state rather than the observation.
-"""
+"""Each pursuer flies at max speed toward the current position of its nearest evader."""
 
 import numpy as np
 
@@ -15,7 +12,7 @@ class PurePursuit(Agent):
     def __init__(self, config: EnvConfig):
         self.config = config
 
-    def act(self, observation, state):
+    def act(self, state):
         config = self.config
         target_index, has_target = nearest_active_evader(
             state.pursuer_positions, state.evader_positions, state.evader_active

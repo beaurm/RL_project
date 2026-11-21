@@ -7,7 +7,7 @@ from pursuit_env.agents import Agent
 
 
 class Idle(Agent):
-    def act(self, observation, state):
+    def act(self, state):
         return np.zeros_like(state.pursuer_positions)
 
 

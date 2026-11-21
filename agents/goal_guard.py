@@ -4,8 +4,6 @@ The threat is the active evader closest to the goal. Pursuers spread over
 angles [-spread, +spread] (radians) around the goal->threat direction, at
 min(guard_radius, threat's distance to goal) from the goal, slowing down as
 they reach their spot. Pursuer k always takes spot k.
-
-Scripted: reads the exact world state rather than the observation.
 """
 
 import numpy as np
@@ -23,7 +21,7 @@ class GoalGuard(Agent):
         self.spread = spread
         self.arrive_gain = arrive_gain  # how quickly pursuers slow down near their spot
 
-    def act(self, observation, state):
+    def act(self, state):
         config = self.config
         n_envs, n_pursuers, _ = state.pursuer_positions.shape
         goal_to_evader = state.evader_positions - state.goal_position[:, None, :]  # (envs, evaders, 2)

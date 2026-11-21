@@ -34,11 +34,11 @@ def snapshot(simulator: PursuitEvasionSimulator, env_index: int = 0) -> Frame:
 def record_episode(config: EnvConfig, agent: Agent, seed: int | None = None) -> list[Frame]:
     """Run one episode with ``agent`` driving the pursuers and record every step."""
     simulator = PursuitEvasionSimulator(config, n_envs=1)
-    observation = simulator.reset(seed)
+    simulator.reset(seed)
     agent.reset(1, seed)
     frames = [snapshot(simulator)]
     while not simulator.finished[0]:
-        observation, *_ = simulator.step(agent.act(observation, simulator.state))
+        simulator.step(agent.act(simulator.state))
         frames.append(snapshot(simulator))
     return frames
 

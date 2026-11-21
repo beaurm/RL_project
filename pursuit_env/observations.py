@@ -1,11 +1,14 @@
-"""Observations: what the pursuers get to see, as flat vectors of numbers.
+"""Optional helper for neural-network agents: turn the world state into flat vectors.
 
-observation["local"]:  (envs, pursuers, local_observation_size)
-    One vector per pursuer, from that pursuer's point of view. This is the
-    input a learned policy uses to pick that pursuer's action.
-observation["global"]: (envs, global_observation_size)
-    The whole state in world coordinates, one vector per env. Meant for a
-    centralized critic during training (MAPPO), not for picking actions.
+Not used by the simulator or the scripted agents. A network needs a
+fixed-length list of scaled numbers as input, which is what these build.
+
+local_observation(state, config):  (envs, pursuers, local_observation_size)
+    One vector per pursuer, from that pursuer's point of view. Lets one shared
+    network control every pursuer (MAPPO-style).
+global_observation(state, config): (envs, global_observation_size)
+    The whole state in world coordinates, one vector per env. E.g. input for
+    a centralized critic, or a single network controlling the whole team.
 
 Scaling: positions are divided by ``arena_size`` and velocities by
 ``pursuer_max_speed``, so numbers stay around [-1, 1] (evader velocities can

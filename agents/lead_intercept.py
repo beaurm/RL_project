@@ -3,8 +3,6 @@
 Prediction: assume the evader keeps its current velocity for ``lead_time``
 seconds, where lead_time = (distance to evader) / (pursuer max speed), i.e.
 roughly how long the pursuer needs to get there. Capped at ``max_lead_time``.
-
-Scripted: reads the exact world state rather than the observation.
 """
 
 import numpy as np
@@ -20,7 +18,7 @@ class LeadIntercept(Agent):
         self.config = config
         self.max_lead_time = max_lead_time
 
-    def act(self, observation, state):
+    def act(self, state):
         config = self.config
         target_index, has_target = nearest_active_evader(
             state.pursuer_positions, state.evader_positions, state.evader_active

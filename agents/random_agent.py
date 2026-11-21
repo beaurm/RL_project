@@ -18,8 +18,8 @@ class RandomAgent(Agent):
     def reset(self, n_envs, seed=None):
         self.random_generator = np.random.default_rng(seed)
 
-    def act(self, observation, state):
-        n_envs, n_pursuers, _ = observation["local"].shape
+    def act(self, state):
+        n_envs, n_pursuers, _ = state.pursuer_positions.shape
         return self.random_generator.uniform(-1.0, 1.0, size=(n_envs, n_pursuers, 2))
 
 

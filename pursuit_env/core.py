@@ -3,22 +3,22 @@
 Runs ``n_envs`` independent episodes side by side. The agent only controls
 the pursuers; evaders are driven by a scripted policy owned by the simulator.
 
-Step contract (every array starts with an "envs" dimension)::
+The world is read directly from ``simulator.state`` (see state.py).
 
-    observation, reward, terminated, truncated, info = simulator.step(actions)
+Step contract (every array starts with an "envs" dimension, one entry per game)::
 
-    actions                (envs, pursuers, 2)  values in [-1, 1]: acceleration as a fraction of the max
-    observation["local"]   (envs, pursuers, local_observation_size)
-    observation["global"]  (envs, global_observation_size)
-    reward                 (envs,)  team reward for this step
-    terminated             (envs,)  no evader left in play (a real ending: don't bootstrap the value)
-    truncated              (envs,)  hit max_steps with evaders still in play (do bootstrap)
+    reward, terminated, truncated, info = simulator.step(actions)
+
+    actions     (envs, pursuers, 2)  values in [-1, 1]: acceleration as a fraction of the max
+    reward      (envs,)  team reward for this step
+    terminated  (envs,)  no evader left in play (a real ending: don't bootstrap the value)
+    truncated   (envs,)  hit max_steps with evaders still in play (do bootstrap)
 
 Without ``autoreset``, a finished environment stays frozen: further steps
 leave it unchanged and give reward 0 until ``reset()``.
 With ``autoreset=True``, finished environments restart at the end of the
-step; the returned observation is from the new episode and the last
-observation of the finished one is in ``info["final_observation"]``.
+step; ``simulator.state`` then shows the new episode and a copy of the
+finished one's last state is in ``info["final_state"]``.
 
 Each control step is split into ``physics_substeps`` physics updates, each doing:
     1. move pursuers and active evaders (acceleration -> capped velocity -> position)
@@ -36,7 +36,6 @@ import numpy as np
 
 from .config import EnvConfig
 from .evaders import Evader, make_evader_policy
-from .observations import global_observation, global_observation_size, local_observation, local_observation_size
 from .physics import action_to_unit_disk, apply_walls, clip_length, closest_approach, integrate, resolve_collisions
 from .rewards import team_reward
 from .spawn import spawn
@@ -62,9 +61,6 @@ class PursuitEvasionSimulator:
         self.state = WorldState.zeros(n_envs, self.config)
         self._finished = np.ones(n_envs, dtype=bool)
         self._has_reset = False
-
-        self.local_observation_size = local_observation_size(self.config)
-        self.global_observation_size = global_observation_size(self.config)
         self.action_shape = (self.config.n_pursuers, 2)
 
     # ------------------------------------------------------------------ API
@@ -74,20 +70,14 @@ class PursuitEvasionSimulator:
         """(envs,) bool copy: environments whose episode has ended (only meaningful without autoreset)."""
         return self._finished.copy()
 
-    def reset(self, seed: int | None = None) -> dict[str, np.ndarray]:
+    def reset(self, seed: int | None = None) -> WorldState:
         """Restart every environment. Passing a seed re-seeds the random generator."""
         if seed is not None:
             self.random_generator = np.random.default_rng(seed)
         spawn(self.state, self.config, self.random_generator, np.arange(self.n_envs))
         self._finished[:] = False
         self._has_reset = True
-        return self.observe()
-
-    def observe(self) -> dict[str, np.ndarray]:
-        return {
-            "local": local_observation(self.state, self.config),
-            "global": global_observation(self.state, self.config),
-        }
+        return self.state
 
     def step(self, actions: np.ndarray):
         if not self._has_reset:
@@ -189,11 +179,9 @@ class PursuitEvasionSimulator:
         }
 
         if self.autoreset and just_finished.any():
-            info["final_observation"] = self.observe()
-            info["final_status"] = state.evader_status.copy()
-            info["final_step_count"] = state.step_count.copy()
+            info["final_state"] = state.copy()
             indices = np.flatnonzero(just_finished)
             spawn(state, config, self.random_generator, indices)
             self._finished[indices] = False
 
-        return self.observe(), reward, terminated, truncated, info
+        return reward, terminated, truncated, info
