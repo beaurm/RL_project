@@ -1,0 +1,11 @@
+Metadata-Version: 2.4
+Name: pursuit-env
+Version: 0.1.0
+Summary: Batched 2D goal-defense pursuit-evasion environment (slow pursuers vs fast scripted evaders)
+Requires-Python: >=3.11
+Requires-Dist: numpy>=2.0
+Provides-Extra: render
+Requires-Dist: matplotlib>=3.8; extra == "render"
+Provides-Extra: dev
+Requires-Dist: pytest>=8; extra == "dev"
+Requires-Dist: matplotlib>=3.8; extra == "dev"
