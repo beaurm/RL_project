@@ -1,0 +1,79 @@
+experiment_name: shared_mappo_goal_seeker_scratch_10m
+
+output:
+  runs_dir: runs
+
+environment:
+  arena_size: 10.0
+  time_step: 0.1
+  physics_substeps: 4
+  max_steps: 300
+  n_pursuers: 3
+  n_evaders: 2
+  pursuer_max_speed: 1.0
+  pursuer_max_acceleration: 2.0
+  speed_ratio: 1.5
+  acceleration_ratio: 1.0
+  agent_radius: 0.1
+  capture_radius: 0.3
+  goal_radius: 0.5
+  pursuer_collisions: true
+  collision_bounciness: 0.0
+  goal_at_center: true
+  goal_margin: 3.0
+  pursuer_spawn_radius: 1.5
+  evader_spawn_min_distance: 3.5
+  evader_spawn_max_distance: 4.5
+  reward_capture: 1.0
+  reward_goal: -10.0
+  reward_safe_step: 0.01
+  reward_all_captured: 4.0
+  reward_timeout: 1.0
+  evader_policy: goal_seeker
+  evader_policy_arguments: {}
+
+agents:
+  evaluation:
+    - pure_pursuit
+    - lead_intercept
+    - goal_guard
+
+training:
+  total_timesteps: 10000000
+  n_envs: 128
+  seed: 42
+  device: cpu
+  verbose: 1
+  progress_bar: false
+  policy:
+    actor_hidden_sizes: [512, 512]
+    critic_hidden_sizes: [512, 512]
+    activation: ReLU
+    target_assignment: true
+    log_std_init: -0.5
+  ppo:
+    learning_rate: 0.0001
+    n_steps: 256
+    batch_size: 4096
+    n_epochs: 5
+    gamma: 0.99
+    gae_lambda: 0.95
+    clip_range: 0.05
+    ent_coef: 0.001
+    vf_coef: 0.5
+    max_grad_norm: 0.5
+    target_kl: 0.01
+
+evaluation:
+  frequency: 250000
+  validation_episodes: 100
+  validation_seed: 10000
+  episodes: 500
+  seed: 20000
+
+rendering:
+  make_gifs: true
+  controllers: [ppo, lead_intercept]
+  seed: 7
+  fps: 20
+  trail_length: 40

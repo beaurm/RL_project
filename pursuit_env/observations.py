@@ -43,6 +43,32 @@ def global_observation_size(config: EnvConfig) -> int:
     return 4 * config.n_pursuers + 5 * config.n_evaders + 3
 
 
+def global_observation_bounds(config: EnvConfig) -> tuple[np.ndarray, np.ndarray]:
+    """Finite bounds in the same order as ``global_observation``."""
+    n_pursuers, n_evaders = config.n_pursuers, config.n_evaders
+    low = np.concatenate(
+        [
+            np.zeros(2 * n_pursuers),
+            -np.ones(2 * n_pursuers),
+            np.zeros(2 * n_evaders),
+            np.full(2 * n_evaders, -config.speed_ratio),
+            np.zeros(n_evaders),
+            np.zeros(3),
+        ]
+    )
+    high = np.concatenate(
+        [
+            np.ones(2 * n_pursuers),
+            np.ones(2 * n_pursuers),
+            np.ones(2 * n_evaders),
+            np.full(2 * n_evaders, config.speed_ratio),
+            np.ones(n_evaders),
+            np.ones(3),
+        ]
+    )
+    return low.astype(np.float32), high.astype(np.float32)
+
+
 @lru_cache(maxsize=None)
 def _other_pursuers_index(n_pursuers: int) -> np.ndarray:
     """Row i lists every pursuer index except i."""

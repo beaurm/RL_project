@@ -11,8 +11,8 @@ Step contract (every array starts with an "envs" dimension, one entry per game):
 
     actions     (envs, pursuers, 2)  values in [-1, 1]: acceleration as a fraction of the max
     reward      (envs,)  team reward for this step
-    terminated  (envs,)  no evader left in play (a real ending: don't bootstrap the value)
-    truncated   (envs,)  hit max_steps with evaders still in play (do bootstrap)
+    terminated  (envs,)  an evader scores or all evaders are captured
+    truncated   (envs,)  hit max_steps without a score or full capture
 
 Without ``autoreset``, a finished environment stays frozen: further steps
 leave it unchanged and give reward 0 until ``reset()``.
@@ -90,7 +90,6 @@ class PursuitEvasionSimulator:
 
         running = ~self._finished  # (envs,)
         running_3d = running[:, None, None]
-
         # Both teams choose once per control step; the choice is held for every physics update.
         pursuer_accelerations = action_to_unit_disk(actions) * config.pursuer_max_acceleration * running_3d
         evader_commands = action_to_unit_disk(self.evader_policy.act(state, config, self.random_generator))
@@ -163,9 +162,18 @@ class PursuitEvasionSimulator:
             newly_scored += scored.sum(axis=1)
 
         state.step_count += running
-        reward = team_reward(newly_captured, newly_scored, config)
-        terminated = running & ~state.evader_active.any(axis=1)
+        all_captured = np.all(state.evader_status == Status.CAPTURED, axis=1)
+        terminated = running & ((newly_scored > 0) | all_captured)
         truncated = running & ~terminated & (state.step_count >= config.max_steps)
+        safe_step = running & (newly_scored == 0)
+        reward = team_reward(
+            newly_captured,
+            newly_scored,
+            config,
+            safe_step,
+            running & all_captured,
+            truncated,
+        )
         just_finished = terminated | truncated
 
         self._finished |= just_finished

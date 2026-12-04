@@ -50,7 +50,10 @@ class EnvConfig:
 
     # --- Rewards (one team reward, shared by all pursuers) ---
     reward_capture: float = 1.0
-    reward_goal: float = -1.0
+    reward_goal: float = -10.0
+    reward_safe_step: float = 0.01
+    reward_all_captured: float = 4.0
+    reward_timeout: float = 1.0
 
     # --- Scripted evader behaviour (see pursuit_env.evaders.EVADER_POLICIES) ---
     evader_policy: str = "goal_seeker"
