@@ -21,10 +21,13 @@ def evaluate(
     episodes: int,
     seed: int,
     action: ActionFunction,
+    evader_speed_ratio: float | None = None,
 ) -> tuple[dict[str, float], list[dict[str, float]]]:
     if episodes < 1:
         raise ValueError("episodes must be at least 1.")
     env = PursuitGymEnv(config)
+    if evader_speed_ratio is not None:
+        env.set_evader_speed_ratio(evader_speed_ratio)
     records = []
     try:
         for episode in range(episodes):
@@ -67,11 +70,12 @@ def evaluate_model(
     config: EnvConfig,
     episodes: int,
     seed: int,
+    evader_speed_ratio: float | None = None,
 ) -> tuple[dict[str, float], list[dict[str, float]]]:
     def action(observation: np.ndarray, _: PursuitGymEnv) -> np.ndarray:
         return model.predict(observation, deterministic=True)[0]
 
-    return evaluate(config, episodes, seed, action)
+    return evaluate(config, episodes, seed, action, evader_speed_ratio)
 
 
 def save_results(path: str | Path, metrics: dict[str, float]) -> None:

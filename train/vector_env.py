@@ -100,6 +100,14 @@ class BatchedPursuitVecEnv(VecEnv):
     def close(self) -> None:
         self._actions = None
 
+    def set_evader_repel_weight(self, weight: float) -> None:
+        if self.config.evader_policy != "potential_field":
+            raise ValueError("repel_weight can only be set for a potential_field evader")
+        self.simulator.evader_policy.repel_weight = float(weight)
+
+    def set_evader_speed_ratio(self, speed_ratio: float) -> None:
+        self.simulator.set_evader_speed_ratio(speed_ratio)
+
     def get_attr(self, attr_name: str, indices=None):
         selected = self._get_indices(indices)
         if attr_name == "render_mode":
@@ -115,6 +123,7 @@ class BatchedPursuitVecEnv(VecEnv):
             raise AttributeError(f"Cannot set {attr_name!r} on the batched environment.")
         self.config = value
         self.simulator.config = value
+        self.simulator.set_evader_speed_ratio(value.speed_ratio)
 
     def env_method(self, method_name: str, *method_args, indices=None, **method_kwargs):
         raise AttributeError(f"The batched environment does not expose per-environment method {method_name!r}.")

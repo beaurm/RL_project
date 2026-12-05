@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import csv
 import json
+import math
+import shutil
+from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -47,7 +51,15 @@ TENSORBOARD_METRIC_NAMES = {
 
 
 class EvaluationCallback(BaseCallback):
-    def __init__(self, config: EnvConfig, settings: dict[str, Any], run_dir: Path):
+    def __init__(
+        self,
+        config: EnvConfig,
+        settings: dict[str, Any],
+        run_dir: Path,
+        total_timesteps: int,
+        evader_curriculum: Mapping[str, Any] | None = None,
+        evader_speed_curriculum: Mapping[str, Any] | None = None,
+    ):
         super().__init__()
         self.config = config
         self.frequency = int(settings["frequency"])
@@ -58,23 +70,98 @@ class EvaluationCallback(BaseCallback):
         self.next_evaluation = self.frequency
         self.csv_path = run_dir / "evaluation" / "validation.csv"
         self.best_path = run_dir / "best_model"
+        if evader_curriculum is not None and evader_speed_curriculum is not None:
+            raise ValueError("configure either evader_curriculum or evader_speed_curriculum, not both")
+        self.curriculum_enabled = evader_curriculum is not None or evader_speed_curriculum is not None
+        self.repel_curriculum_enabled = evader_curriculum is not None
+        self.speed_curriculum_enabled = evader_speed_curriculum is not None
+        if self.curriculum_enabled and config.evader_policy != "potential_field":
+            raise ValueError("evader curricula require a potential_field evader")
+        if evader_curriculum is not None:
+            if not isinstance(evader_curriculum, Mapping):
+                raise TypeError("training.evader_curriculum must be a mapping")
+            self.repel_weight_start = float(evader_curriculum.get("repel_weight_start", 0.0))
+            self.repel_weight_target = float(config.evader_policy_arguments.get("repel_weight", 1.0))
+            self.ramp_timesteps = int(evader_curriculum.get("ramp_timesteps", total_timesteps))
+            if (
+                not math.isfinite(self.repel_weight_start)
+                or not math.isfinite(self.repel_weight_target)
+                or self.repel_weight_start < 0
+                or self.repel_weight_start > self.repel_weight_target
+            ):
+                raise ValueError(
+                    "repel weights must be finite, nonnegative, and start no higher than the target"
+                )
+            if self.ramp_timesteps < 1:
+                raise ValueError("training.evader_curriculum.ramp_timesteps must be positive")
+        if evader_speed_curriculum is not None:
+            if not isinstance(evader_speed_curriculum, Mapping):
+                raise TypeError("training.evader_speed_curriculum must be a mapping")
+            self.speed_ratio_start = float(evader_speed_curriculum.get("speed_ratio_start", 0.0))
+            self.speed_ratio_target = float(config.speed_ratio)
+            self.speed_ramp_timesteps = int(evader_speed_curriculum.get("ramp_timesteps", total_timesteps))
+            if (
+                not math.isfinite(self.speed_ratio_start)
+                or self.speed_ratio_start < 0
+                or self.speed_ratio_start > self.speed_ratio_target
+            ):
+                raise ValueError(
+                    "evader speed ratio must be finite, nonnegative, and start no higher than the target"
+                )
+            if self.speed_ramp_timesteps < 1:
+                raise ValueError("training.evader_speed_curriculum.ramp_timesteps must be positive")
 
     def _on_training_start(self) -> None:
         self.csv_path.parent.mkdir(parents=True, exist_ok=True)
         with self.csv_path.open("w", newline="", encoding="utf-8") as file:
             csv.writer(file).writerow(["timesteps", *EVALUATION_METRICS])
+        if self.repel_curriculum_enabled:
+            self.training_env.set_evader_repel_weight(self.repel_weight_start)
+        if self.speed_curriculum_enabled:
+            self.training_env.set_evader_speed_ratio(self.speed_ratio_start)
+
+    def _repel_weight_at(self, timestep: int) -> float:
+        progress = min(timestep / self.ramp_timesteps, 1.0)
+        weight_change = self.repel_weight_target - self.repel_weight_start
+        return self.repel_weight_start + progress * weight_change
+
+    def _speed_ratio_at(self, timestep: int) -> float:
+        progress = min(timestep / self.speed_ramp_timesteps, 1.0)
+        speed_change = self.speed_ratio_target - self.speed_ratio_start
+        return self.speed_ratio_start + progress * speed_change
 
     def _on_step(self) -> bool:
+        evaluation_config = self.config
+        evaluation_speed_ratio = None
+        if self.repel_curriculum_enabled:
+            repel_weight = self._repel_weight_at(self.num_timesteps)
+            self.training_env.set_evader_repel_weight(repel_weight)
+            self.logger.record("curriculum/repel_weight", repel_weight)
+            arguments = {**self.config.evader_policy_arguments, "repel_weight": repel_weight}
+            evaluation_config = replace(self.config, evader_policy_arguments=arguments)
+        if self.speed_curriculum_enabled:
+            speed_ratio = self._speed_ratio_at(self.num_timesteps)
+            self.training_env.set_evader_speed_ratio(speed_ratio)
+            self.logger.record("curriculum/evader_speed_ratio", speed_ratio)
+            evaluation_speed_ratio = speed_ratio
+
         if self.num_timesteps < self.next_evaluation:
             return True
 
-        metrics, _ = evaluate_model(self.model, self.config, self.episodes, self.seed)
+        metrics, _ = evaluate_model(
+            self.model,
+            evaluation_config,
+            self.episodes,
+            self.seed,
+            evader_speed_ratio=evaluation_speed_ratio,
+        )
         for name, value in metrics.items():
             self.logger.record(f"evaluation/{name}", value)
         with self.csv_path.open("a", newline="", encoding="utf-8") as file:
             csv.writer(file).writerow([self.num_timesteps, *(metrics[name] for name in EVALUATION_METRICS)])
         reward = metrics["episode_return"]
-        if reward > self.best_reward:
+        # Returns from different evader strengths are not directly comparable.
+        if not self.curriculum_enabled and reward > self.best_reward:
             self.best_reward = reward
             self.model.save(self.best_path)
         self.next_evaluation += self.frequency
@@ -103,6 +190,9 @@ def train_model(config: dict[str, Any]) -> PPO:
     environment = EnvConfig(**config["environment"])
     training = config["training"]
     evaluation = config["evaluation"]
+    total_timesteps = int(training["total_timesteps"])
+    evader_curriculum = training.get("evader_curriculum")
+    evader_speed_curriculum = training.get("evader_speed_curriculum")
     experiment = config["experiment_name"]
     root = Path(config.get("output", {}).get("runs_dir", "runs"))
     run_dir = root / experiment
@@ -142,14 +232,27 @@ def train_model(config: dict[str, Any]) -> PPO:
         verbose=int(training.get("verbose", 1)),
         **ppo_settings,
     )
-    callback = EvaluationCallback(environment, evaluation, run_dir)
+    callback = EvaluationCallback(
+        environment,
+        evaluation,
+        run_dir,
+        total_timesteps,
+        evader_curriculum,
+        evader_speed_curriculum,
+    )
     model.learn(
-        total_timesteps=int(training["total_timesteps"]),
+        total_timesteps=total_timesteps,
         callback=callback,
         tb_log_name=experiment,
         progress_bar=bool(training.get("progress_bar", False)),
     )
     model.save(run_dir / "final_model")
+    if callback.curriculum_enabled:
+        # For a changing opponent, define best_model as the final curriculum checkpoint.
+        shutil.copyfile(
+            (run_dir / "final_model").with_suffix(".zip"),
+            callback.best_path.with_suffix(".zip"),
+        )
 
     training_model = model
     if callback.best_path.with_suffix(".zip").exists():

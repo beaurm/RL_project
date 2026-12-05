@@ -35,6 +35,9 @@ class PursuitGymEnv(gym.Env):
         self.simulator.reset(seed)
         return self._observation(), {}
 
+    def set_evader_speed_ratio(self, speed_ratio: float) -> None:
+        self.simulator.set_evader_speed_ratio(speed_ratio)
+
     def step(self, action: np.ndarray):
         action = np.asarray(action, dtype=np.float32)
         reward, terminated, truncated, details = self.simulator.step(action[None, ...])

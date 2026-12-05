@@ -55,6 +55,7 @@ class PursuitEvasionSimulator:
         self.config = config or EnvConfig()
         self.n_envs = n_envs
         self.autoreset = autoreset
+        self._evader_speed_ratio = self.config.speed_ratio
         self.evader_policy = evader_policy or make_evader_policy(
             self.config.evader_policy, **self.config.evader_policy_arguments
         )
@@ -85,6 +86,12 @@ class PursuitEvasionSimulator:
         self._finished[:] = False
         self._has_reset = True
         return self.state
+
+    def set_evader_speed_ratio(self, speed_ratio: float) -> None:
+        """Set the evaders' current speed cap, up to the configured maximum."""
+        if not np.isfinite(speed_ratio) or not 0.0 <= speed_ratio <= self.config.speed_ratio:
+            raise ValueError("evader speed ratio must be finite and within the configured range")
+        self._evader_speed_ratio = float(speed_ratio)
 
     def step(self, actions: np.ndarray):
         if not self._has_reset:
@@ -128,7 +135,7 @@ class PursuitEvasionSimulator:
                 state.evader_positions,
                 state.evader_velocities,
                 evader_accelerations,
-                config.evader_max_speed,
+                self._evader_speed_ratio * config.pursuer_max_speed,
                 physics_time_step,
             )
 
