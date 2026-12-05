@@ -16,9 +16,8 @@ from model.agent import PPOAgent
 from model.mappo import MAPPO, MAPPOBuffer
 from model.policy import MAPPOPolicy
 from pursuit_env import EnvConfig
-from pursuit_env.agents import load_agent
 from pursuit_env.render import animate, record_episode
-from .evaluate import evaluate_model, evaluate_controllers, save_results
+from .evaluate import evaluate_model, save_results
 from .vector_env import BatchedPursuitVecEnv
 
 EVALUATION_METRICS = (
@@ -30,7 +29,6 @@ EVALUATION_METRICS = (
     "captured_fraction",
     "scored_fraction",
     "timeout",
-    "event_return",
     "episode_return",
     "episode_length",
 )
@@ -43,7 +41,6 @@ TENSORBOARD_METRIC_NAMES = {
     "captured_fraction": "captured",
     "scored_fraction": "scored",
     "timeout": "timeout",
-    "event_return": "event_ret",
     "episode_return": "return",
     "episode_length": "length",
 }
@@ -57,7 +54,7 @@ class EvaluationCallback(BaseCallback):
         self.episodes = int(settings["validation_episodes"])
         self.seed = int(settings["validation_seed"])
         self.run_dir = run_dir
-        self.best_score = -1.0
+        self.best_reward = float("-inf")
         self.next_evaluation = self.frequency
         self.csv_path = run_dir / "evaluation" / "validation.csv"
         self.best_path = run_dir / "best_model"
@@ -76,9 +73,9 @@ class EvaluationCallback(BaseCallback):
             self.logger.record(f"evaluation/{name}", value)
         with self.csv_path.open("a", newline="", encoding="utf-8") as file:
             csv.writer(file).writerow([self.num_timesteps, *(metrics[name] for name in EVALUATION_METRICS)])
-        score = metrics["goal_defended"] + metrics["capture_success"]
-        if score > self.best_score:
-            self.best_score = score
+        reward = metrics["episode_return"]
+        if reward > self.best_reward:
+            self.best_reward = reward
             self.model.save(self.best_path)
         self.next_evaluation += self.frequency
         return True
@@ -89,16 +86,14 @@ def _make_gifs(model: PPO, config: EnvConfig, settings: dict[str, Any], run_dir:
         return
     output = run_dir / "gifs"
     output.mkdir(parents=True, exist_ok=True)
-    seed = int(settings.get("seed", 7))
-    controllers = settings.get("controllers", ["ppo", "lead_intercept"])
-
-    for name in controllers:
-        agent = PPOAgent(model, config) if name == "ppo" else load_agent(name, config)
-        frames = record_episode(config, agent, seed)
+    seeds = settings.get("seeds", [settings.get("seed", 7)])
+    for seed in seeds:
+        seed = int(seed)
+        frames = record_episode(config, PPOAgent(model, config), seed)
         animate(
-            [(name, frames)],
+            [("ppo", frames)],
             config,
-            save_path=str(output / f"{name}.gif"),
+            save_path=str(output / f"ppo_seed_{seed}.gif"),
             frames_per_second=int(settings.get("fps", 20)),
             trail_length=int(settings.get("trail_length", 40)),
         )
@@ -159,22 +154,20 @@ def train_model(config: dict[str, Any]) -> PPO:
     training_model = model
     if callback.best_path.with_suffix(".zip").exists():
         model = MAPPO.load(callback.best_path, env=vector_env, device=training.get("device", "cpu"))
-    results = evaluate_controllers(
+    metrics, _ = evaluate_model(
         model,
         environment,
-        list(config.get("agents", {}).get("evaluation", [])),
         int(evaluation["episodes"]),
         int(evaluation["seed"]),
     )
-    save_results(run_dir / "evaluation" / "final.csv", results)
+    save_results(run_dir / "evaluation" / "final.csv", metrics)
     (run_dir / "evaluation" / "final.json").write_text(
-        json.dumps(results, indent=2), encoding="utf-8"
+        json.dumps(metrics, indent=2), encoding="utf-8"
     )
-    for name, metrics in results.items():
-        for metric, value in metrics.items():
-            short_name = TENSORBOARD_METRIC_NAMES.get(metric, metric)
-            training_model.logger.record(f"final/{name}/{short_name}", value)
+    for metric, value in metrics.items():
+        short_name = TENSORBOARD_METRIC_NAMES.get(metric, metric)
+        training_model.logger.record(f"final/ppo/{short_name}", value)
     training_model.logger.dump(training_model.num_timesteps)
-    _make_gifs(model, environment, config.get("rendering", {}), run_dir)
+    _make_gifs(training_model, environment, config.get("rendering", {}), run_dir)
     vector_env.close()
     return model

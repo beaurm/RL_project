@@ -1,4 +1,4 @@
-"""Episode-based evaluation for PPO and scripted agents."""
+"""Episode-based evaluation for the trained PPO policy."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ import numpy as np
 from stable_baselines3 import PPO
 
 from pursuit_env import EnvConfig, PursuitGymEnv
-from pursuit_env.agents import Agent, load_agent
 
 
 ActionFunction = Callable[[np.ndarray, PursuitGymEnv], np.ndarray]
@@ -22,7 +21,6 @@ def evaluate(
     episodes: int,
     seed: int,
     action: ActionFunction,
-    before_episode: Callable[[int], None] | None = None,
 ) -> tuple[dict[str, float], list[dict[str, float]]]:
     if episodes < 1:
         raise ValueError("episodes must be at least 1.")
@@ -30,18 +28,13 @@ def evaluate(
     records = []
     try:
         for episode in range(episodes):
-            if before_episode:
-                before_episode(seed + episode)
             observation, _ = env.reset(seed=seed + episode)
             total_reward = 0.0
-            event_return = 0.0
             length = 0
             terminated = truncated = False
             while not (terminated or truncated):
                 observation, reward, terminated, truncated, info = env.step(action(observation, env))
                 total_reward += reward
-                event_return += config.reward_capture * info["captured"]
-                event_return += config.reward_goal * (info["scored"] > 0)
                 length += 1
             records.append(
                 {
@@ -51,7 +44,6 @@ def evaluate(
                     "captured_fraction": info["captured_count"] / config.n_evaders,
                     "scored_fraction": info["scored_count"] / config.n_evaders,
                     "timeout": float(truncated),
-                    "event_return": float(event_return),
                     "episode_return": total_reward,
                     "episode_length": float(length),
                 }
@@ -82,36 +74,8 @@ def evaluate_model(
     return evaluate(config, episodes, seed, action)
 
 
-def evaluate_agent(
-    agent: Agent,
-    config: EnvConfig,
-    episodes: int,
-    seed: int,
-) -> tuple[dict[str, float], list[dict[str, float]]]:
-    def action(_: np.ndarray, env: PursuitGymEnv) -> np.ndarray:
-        return agent.act(env.simulator.state)[0]
-
-    return evaluate(config, episodes, seed, action, before_episode=lambda value: agent.reset(1, value))
-
-
-def evaluate_controllers(
-    model: PPO,
-    config: EnvConfig,
-    baseline_names: list[str],
-    episodes: int,
-    seed: int,
-) -> dict[str, dict[str, float]]:
-    results = {"ppo": evaluate_model(model, config, episodes, seed)[0]}
-    for name in baseline_names:
-        agent = load_agent(name, config)
-        results[name] = evaluate_agent(agent, config, episodes, seed)[0]
-    return results
-
-
-def save_results(path: str | Path, results: dict[str, dict[str, float]]) -> None:
-    columns = ["controller", *next(iter(results.values())).keys()]
+def save_results(path: str | Path, metrics: dict[str, float]) -> None:
     with Path(path).open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, fieldnames=columns)
+        writer = csv.DictWriter(file, fieldnames=list(metrics))
         writer.writeheader()
-        for name, metrics in results.items():
-            writer.writerow({"controller": name, **metrics})
+        writer.writerow(metrics)

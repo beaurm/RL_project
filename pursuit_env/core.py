@@ -27,7 +27,8 @@ Each control step is split into ``physics_substeps`` physics updates, each doing
     4. captures: closest approach of any pursuer to an active evader during the update
     5. goal: closest approach of a still-active evader to the goal during the update
 Captures are checked before the goal, so a capture wins a tie. Evaders pass
-through each other and through pursuers (only capture matters).
+through each other; the first close contact or wall contact per affected evader
+in an episode counts as a reward event without changing the motion.
 """
 
 from __future__ import annotations
@@ -59,6 +60,9 @@ class PursuitEvasionSimulator:
         )
         self.random_generator = np.random.default_rng(seed)
         self.state = WorldState.zeros(n_envs, self.config)
+        self._evader_collision_recorded = np.zeros((n_envs, self.config.n_evaders), dtype=bool)
+        self._evader_boundary_recorded = np.zeros((n_envs, self.config.n_evaders), dtype=bool)
+        self._pursuer_collision_recorded = np.zeros((n_envs, self.config.n_pursuers), dtype=bool)
         self._finished = np.ones(n_envs, dtype=bool)
         self._has_reset = False
         self.action_shape = (self.config.n_pursuers, 2)
@@ -75,6 +79,9 @@ class PursuitEvasionSimulator:
         if seed is not None:
             self.random_generator = np.random.default_rng(seed)
         spawn(self.state, self.config, self.random_generator, np.arange(self.n_envs))
+        self._evader_collision_recorded.fill(False)
+        self._evader_boundary_recorded.fill(False)
+        self._pursuer_collision_recorded.fill(False)
         self._finished[:] = False
         self._has_reset = True
         return self.state
@@ -96,8 +103,12 @@ class PursuitEvasionSimulator:
 
         newly_captured = np.zeros(self.n_envs, dtype=np.int64)
         newly_scored = np.zeros(self.n_envs, dtype=np.int64)
-        pursuer_contacts = np.zeros(self.n_envs, dtype=np.int64)
+        evader_collision_events = np.zeros((self.n_envs, config.n_evaders), dtype=bool)
+        evader_boundary_events = np.zeros((self.n_envs, config.n_evaders), dtype=bool)
+        pursuer_collision_events = np.zeros((self.n_envs, config.n_pursuers), dtype=bool)
         physics_time_step = config.physics_time_step
+        evader_pair_mask = ~np.eye(config.n_evaders, dtype=bool)[None, :, :]
+        pursuer_pair_mask = ~np.eye(config.n_pursuers, dtype=bool)[None, :, :]
 
         for _ in range(config.physics_substeps):
             active = state.evader_active & running[:, None]  # (envs, evaders)
@@ -121,16 +132,43 @@ class PursuitEvasionSimulator:
                 physics_time_step,
             )
 
+            # Record the paper's evader-evader collision event during this step.
+            if config.n_evaders > 1:
+                evader_pair_distance = closest_approach(
+                    previous_evader_positions[:, :, None, :],
+                    state.evader_positions[:, :, None, :],
+                    previous_evader_positions[:, None, :, :],
+                    state.evader_positions[:, None, :, :],
+                )
+                active_pairs = active[:, :, None] & active[:, None, :]
+                evader_contacts = (
+                    (evader_pair_distance < config.evader_collision_radius)
+                    & active_pairs
+                    & evader_pair_mask
+                )
+                evader_collision_events |= evader_contacts.any(axis=2)
+
+            # Walls stop agents in this simulator; an attempted crossing counts as
+            # the paper's evader boundary event.
+            low, high = config.agent_radius, config.arena_size - config.agent_radius
+            outside_walls = (
+                (state.evader_positions < low) | (state.evader_positions > high)
+            ).any(axis=-1)
+            evader_boundary_events |= outside_walls & active
+
             # 2. pursuer-pursuer collisions
             if config.pursuer_collisions:
-                new_positions, new_velocities, contacts = resolve_collisions(
+                pursuer_offset = state.pursuer_positions[:, :, None, :] - state.pursuer_positions[:, None, :, :]
+                pursuer_distance = np.linalg.norm(pursuer_offset, axis=-1)
+                touching = (pursuer_distance < 2 * config.agent_radius) & pursuer_pair_mask
+                pursuer_collision_events |= touching.any(axis=2) & running[:, None]
+                new_positions, new_velocities, _ = resolve_collisions(
                     state.pursuer_positions, state.pursuer_velocities, config.agent_radius, config.collision_bounciness
                 )
                 state.pursuer_positions = np.where(running_3d, new_positions, state.pursuer_positions)
                 state.pursuer_velocities = np.where(
                     running_3d, clip_length(new_velocities, config.pursuer_max_speed), state.pursuer_velocities
                 )
-                pursuer_contacts += contacts * running
 
             # 3. walls
             state.pursuer_positions, state.pursuer_velocities = apply_walls(
@@ -165,14 +203,19 @@ class PursuitEvasionSimulator:
         all_captured = np.all(state.evader_status == Status.CAPTURED, axis=1)
         terminated = running & ((newly_scored > 0) | all_captured)
         truncated = running & ~terminated & (state.step_count >= config.max_steps)
-        safe_step = running & (newly_scored == 0)
+        new_evader_collisions = evader_collision_events & ~self._evader_collision_recorded
+        new_evader_boundaries = evader_boundary_events & ~self._evader_boundary_recorded
+        new_pursuer_collisions = pursuer_collision_events & ~self._pursuer_collision_recorded
+        self._evader_collision_recorded |= evader_collision_events
+        self._evader_boundary_recorded |= evader_boundary_events
+        self._pursuer_collision_recorded |= pursuer_collision_events
         reward = team_reward(
             newly_captured,
             newly_scored,
+            new_evader_collisions.sum(axis=1),
+            new_evader_boundaries.sum(axis=1),
+            new_pursuer_collisions.sum(axis=1),
             config,
-            safe_step,
-            running & all_captured,
-            truncated,
         )
         just_finished = terminated | truncated
 
@@ -183,13 +226,18 @@ class PursuitEvasionSimulator:
         info: dict[str, np.ndarray] = {
             "captured": newly_captured,
             "scored": newly_scored,
-            "pursuer_contacts": pursuer_contacts,
+            "evader_contacts": new_evader_collisions.sum(axis=1),
+            "evader_boundary_hits": new_evader_boundaries.sum(axis=1),
+            "pursuer_contacts": new_pursuer_collisions.sum(axis=1),
         }
 
         if self.autoreset and just_finished.any():
             info["final_state"] = state.copy()
             indices = np.flatnonzero(just_finished)
             spawn(state, config, self.random_generator, indices)
+            self._evader_collision_recorded[indices] = False
+            self._evader_boundary_recorded[indices] = False
+            self._pursuer_collision_recorded[indices] = False
             self._finished[indices] = False
 
         return reward, terminated, truncated, info

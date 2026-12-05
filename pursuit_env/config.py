@@ -36,6 +36,7 @@ class EnvConfig:
     agent_radius: float = 0.1  # body radius, used for walls and pursuer-pursuer contact
     capture_radius: float = 0.3  # pursuer-evader distance (center to center) that counts as a capture
     goal_radius: float = 0.5  # evader-goal distance (center to center) that counts as scoring
+    evader_collision_radius: float = 0.2  # evader-evader collision event radius
 
     # --- Pursuer-pursuer collisions ---
     pursuer_collisions: bool = True
@@ -48,12 +49,12 @@ class EnvConfig:
     evader_spawn_min_distance: float = 3.5  # evaders start in a ring between these two distances
     evader_spawn_max_distance: float = 4.5
 
-    # --- Rewards (one team reward, shared by all pursuers) ---
-    reward_capture: float = 1.0
-    reward_goal: float = -10.0
-    reward_safe_step: float = 0.01
-    reward_all_captured: float = 4.0
-    reward_timeout: float = 1.0
+    # --- Negative of the paper's evader-team event reward ---
+    reward_evader_success: float = 30.0
+    reward_evader_collision: float = 5.0
+    reward_capture: float = 30.0
+    reward_evader_boundary: float = 5.0
+    reward_pursuer_collision: float = 20.0
 
     # --- Scripted evader behaviour (see pursuit_env.evaders.EVADER_POLICIES) ---
     evader_policy: str = "goal_seeker"
@@ -69,6 +70,7 @@ class EnvConfig:
             "acceleration_ratio": self.acceleration_ratio,
             "capture_radius": self.capture_radius,
             "goal_radius": self.goal_radius,
+            "evader_collision_radius": self.evader_collision_radius,
         }
         for name, value in must_be_positive.items():
             if value <= 0:

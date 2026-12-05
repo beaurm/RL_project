@@ -11,9 +11,9 @@ observation, info = env.reset(seed=0)
 observation, reward, terminated, truncated, info = env.step(env.action_space.sample())
 ```
 
-Each YAML file defines one experiment, including its evader policy and PPO settings. Training, validation, final evaluation, TensorBoard logs, checkpoints, and GIFs are written under `runs/<experiment_name>/`.
+Each YAML file defines one experiment, including its evader policy and PPO settings. Training, validation, final evaluation, TensorBoard logs, checkpoints, and GIFs are written under `runs/<experiment_name>/`. When GIF rendering is enabled, the trainer records the final PPO model once per seed in `rendering.seeds`; for example, `[7, 8, 9]` creates `ppo_seed_7.gif`, `ppo_seed_8.gif`, and `ppo_seed_9.gif`.
 
-An evader reaching the goal ends the episode. The pursuers get `+0.01` for each safe step, `-10` for a goal score, and `+1` if the time limit is reached without a score. Capturing an evader is worth `+1`, with another `+4` for capturing the whole team. These weights are in each config's `environment` section. Evaluation reports both full-team captures and whether the goal was defended.
+The shared pursuer reward is the negative of the paper's evader-team event reward, normalized by the number of pursuer-evader pairs: `(-Ks*success + Kee*evader_collision + Kc*capture + Kb*boundary - Kpp*pursuer_collision)/(Ne*Np)`. The configs use the paper's 4v4 coefficients for this 3v2 environment: goal success 30, evader collision 5, capture 30, evader boundary contact 5, and pursuer collision 20. This simulator maps success to its goal-radius event (the paper also requires low speed) and geofence collision to attempted wall crossing. Collision and boundary reward events count once per affected agent per episode; those contacts do not deactivate agents. Best checkpoints are selected by mean evaluation episode return.
 
 ```sh
 uv run python main.py --config config/goal_seeker.yaml

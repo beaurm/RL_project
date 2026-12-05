@@ -1,8 +1,7 @@
 """Pursuer agent interface and loader.
 
-An *agent* controls the whole pursuer team for a batch of environments.
-Every pursuer controller (scripted baseline, random, trained network) is an
-agent living in its own Python file, normally in the project's ``agents/`` folder.
+An *agent* controls the whole pursuer team for a batch of environments. Each
+controller lives in its own Python file, normally in the project's ``agents/`` folder.
 
 Agent files must define::
 
