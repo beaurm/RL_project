@@ -78,6 +78,21 @@ def evaluate_model(
     return evaluate(config, episodes, seed, action, evader_speed_ratio)
 
 
+def evaluate_agent(
+    agent,
+    config: EnvConfig,
+    episodes: int,
+    seed: int,
+    evader_speed_ratio: float | None = None,
+) -> tuple[dict[str, float], list[dict[str, float]]]:
+    agent.reset(1, seed=seed)
+
+    def action(_: np.ndarray, env: PursuitGymEnv) -> np.ndarray:
+        return agent.act(env.simulator.state)[0]
+
+    return evaluate(config, episodes, seed, action, evader_speed_ratio)
+
+
 def save_results(path: str | Path, metrics: dict[str, float]) -> None:
     with Path(path).open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=list(metrics))

@@ -20,7 +20,8 @@ from pathlib import Path
 from config import load_config
 from model.mappo import MAPPO
 from pursuit_env import EnvConfig
-from train.evaluate import evaluate_model
+from pursuit_env.agents import agent_display_name, list_agent_files, load_agent
+from train.evaluate import evaluate_agent, evaluate_model
 
 # Default arguments for each evader policy, matching the configs.
 EVADER_ARGUMENTS = {
@@ -39,10 +40,12 @@ def table_row(name: str, max_steps: int, metrics: dict[str, float]) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--run", required=True, help="Run folder, e.g. runs/sha_mappo_gs_50m")
+    parser.add_argument("--agent", nargs="+", default=None, help="Scripted agent name(s) in agents/, or 'all'")
     parser.add_argument("--checkpoint", default="best_model", help="best_model or final_model")
     parser.add_argument("--episodes", type=int, default=None, help="Default: evaluation.episodes from the run's config")
     parser.add_argument("--seed", type=int, default=None, help="Default: evaluation.seed from the run's config")
     parser.add_argument("--evader", choices=sorted(EVADER_ARGUMENTS), default=None, help="Override the evader policy")
+    parser.add_argument("--speed-ratio", type=float, default=None, help="Override environment.speed_ratio")
     parser.add_argument("--max-steps", type=int, nargs="+", default=None, metavar="N",
                         help="Evaluate with these episode lengths (default: the run's max_steps)")
     parser.add_argument("--gif", type=int, nargs="+", metavar="SEED",
@@ -59,10 +62,17 @@ def main() -> None:
     if args.evader and args.evader != environment["evader_policy"]:
         environment["evader_policy"] = args.evader
         environment["evader_policy_arguments"] = EVADER_ARGUMENTS[args.evader]
+    if args.speed_ratio is not None:
+        environment["speed_ratio"] = args.speed_ratio
     episodes = args.episodes or int(config["evaluation"]["episodes"])
     seed = args.seed if args.seed is not None else int(config["evaluation"]["seed"])
     base_config = EnvConfig(**environment)
     lengths = args.max_steps or [base_config.max_steps]
+    agent_names = (
+        [agent_display_name(f) for f in list_agent_files()]
+        if args.agent and "all" in args.agent
+        else (args.agent or [])
+    )
 
     model = MAPPO.load(run / args.checkpoint, device=args.device)
     from model.agent import PPOAgent
@@ -71,8 +81,9 @@ def main() -> None:
         from pursuit_env.render import animate, record_episode
 
         env_config = replace(base_config, max_steps=lengths[0])
+        controller = load_agent(agent_names[0], env_config) if agent_names else PPOAgent(model, env_config)
         episodes_frames = [
-            (f"seed {seed}", record_episode(env_config, PPOAgent(model, env_config), seed)) for seed in args.watch
+            (f"seed {seed}", record_episode(env_config, controller, seed)) for seed in args.watch
         ]
         animate(episodes_frames, env_config, frames_per_second=args.fps)
         return
@@ -87,10 +98,12 @@ def main() -> None:
         output.mkdir(parents=True, exist_ok=True)
         for max_steps in lengths:
             env_config = replace(base_config, max_steps=max_steps)
+            label = agent_names[0] if agent_names else args.checkpoint
+            controller = load_agent(agent_names[0], env_config) if agent_names else PPOAgent(model, env_config)
             seeds = "-".join(str(seed) for seed in args.gif)
-            path = output / f"{args.checkpoint}_{env_config.evader_policy}_{max_steps}steps_seeds_{seeds}.gif"
+            path = output / f"{label}_{env_config.evader_policy}_{max_steps}steps_seeds_{seeds}.gif"
             frames = [
-                (f"seed {gif_seed}, max {max_steps} steps", record_episode(env_config, PPOAgent(model, env_config), gif_seed))
+                (f"seed {gif_seed}, max {max_steps} steps", record_episode(env_config, controller, gif_seed))
                 for gif_seed in args.gif
             ]
             animate(frames, env_config, save_path=str(path), frames_per_second=args.fps)
@@ -99,7 +112,7 @@ def main() -> None:
 
     print(f"{run.name}/{args.checkpoint} vs {base_config.evader_policy}, {episodes} episodes per row"
           f" (trained with max_steps={base_config.max_steps})")
-    if len(lengths) == 1:
+    if len(lengths) == 1 and not agent_names:
         metrics, _ = evaluate_model(model, replace(base_config, max_steps=lengths[0]), episodes, seed)
         print(json.dumps(metrics, indent=2))
         return
@@ -109,6 +122,9 @@ def main() -> None:
         env_config = replace(base_config, max_steps=max_steps)
         metrics, _ = evaluate_model(model, env_config, episodes, seed)
         print(table_row(f"RL ({args.checkpoint})", max_steps, metrics), flush=True)
+        for name in agent_names:
+            metrics, _ = evaluate_agent(load_agent(name, env_config), env_config, episodes, seed)
+            print(table_row(name, max_steps, metrics), flush=True)
 
 
 if __name__ == "__main__":
