@@ -177,7 +177,6 @@ class MAPPOPolicy(ActorCriticPolicy):
         )
 
     def apply_std_floor(self) -> None:
-        """Raise the exploration std back to min_std if it fell below; call after each optimizer step."""
         if self.min_std is not None:
             with torch.no_grad():
                 self.log_std.clamp_(min=math.log(self.min_std))

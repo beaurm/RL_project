@@ -7,7 +7,7 @@ environment:
     arena_size: 10.0
     time_step: 0.1
     physics_substeps: 4
-    max_steps: 50  # was 300: a successful defense = holding the goal for 5 s instead of 30 s
+    max_steps: 50
     n_pursuers: 3
     n_evaders: 2
     pursuer_max_speed: 1.0
@@ -27,12 +27,11 @@ environment:
     evader_spawn_max_distance: 4.5
     # Negative of Llanes et al.'s 4v4 evader reward coefficients, adapted to 3v2.
     reward_evader_success: 30.0
-    reward_evader_collision: 0.0  # off: rewards evader mistakes, not defending
-    reward_capture: 0.0  # off: only the goal matters (capturing the last evader still pays the remaining survival steps)
-    reward_evader_boundary: 0.0  # off: rewards evader mistakes, not defending
+    reward_evader_collision: 0.0
+    reward_capture: 0.0
+    reward_evader_boundary: 0.0
     reward_pursuer_collision: 20.0
-    # Addition to the paper reward (divided by n_evaders * n_pursuers = 6, like the coefficients above).
-    reward_survival: 0.72  # +0.12 per step without a goal (6 for a fully defended 50-step episode)
+    reward_survival: 0.72
     evader_policy: potential_field
     evader_policy_arguments:
         goal_weight: 1.0
@@ -52,7 +51,7 @@ training:
         activation: ReLU
         target_assignment: true
         log_std_init: -0.5
-        min_std: 0.2  # floor on the exploration std (training only)
+        min_std: 0.2
     ppo:
         learning_rate: 0.0003
         n_steps: 256
