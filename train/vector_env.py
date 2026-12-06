@@ -80,7 +80,6 @@ class BatchedPursuitVecEnv(VecEnv):
                 "scored_count": scored_count,
                 "capture_success": captured_count == self.config.n_evaders and scored_count == 0,
                 "evader_score_success": scored_count > 0,
-                # With a survival reward, a timeout is a real outcome: don't bootstrap past it.
                 "TimeLimit.truncated": bool(
                     truncated[index] and not terminated[index] and self.config.reward_survival == 0
                 ),
