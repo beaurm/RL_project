@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 
 import torch
@@ -136,8 +137,12 @@ class MAPPOPolicy(ActorCriticPolicy):
         actor_hidden_sizes: Sequence[int] = (128, 128),
         critic_hidden_sizes: Sequence[int] = (128, 128),
         target_assignment: bool = True,
+        min_std: float | None = None,
         **kwargs,
     ):
+        if min_std is not None and min_std <= 0:
+            raise ValueError("min_std must be > 0 (or None for no floor).")
+        self.min_std = None if min_std is None else float(min_std)
         self.n_evaders = int(n_evaders)
         self.actor_hidden_sizes = tuple(int(size) for size in actor_hidden_sizes)
         self.critic_hidden_sizes = tuple(int(size) for size in critic_hidden_sizes)
@@ -164,11 +169,18 @@ class MAPPOPolicy(ActorCriticPolicy):
         self.action_net = nn.Identity()
         self.value_net = nn.Identity()
         self.log_std = nn.Parameter(torch.full((2,), self.log_std_init))
+        self.apply_std_floor()
         self.optimizer = self.optimizer_class(
             self.parameters(),
             lr=lr_schedule(1),
             **self.optimizer_kwargs,
         )
+
+    def apply_std_floor(self) -> None:
+        """Raise the exploration std back to min_std if it fell below; call after each optimizer step."""
+        if self.min_std is not None:
+            with torch.no_grad():
+                self.log_std.clamp_(min=math.log(self.min_std))
 
     def _per_agent_log_prob(
         self,
@@ -209,5 +221,6 @@ class MAPPOPolicy(ActorCriticPolicy):
             actor_hidden_sizes=self.actor_hidden_sizes,
             critic_hidden_sizes=self.critic_hidden_sizes,
             target_assignment=self.target_assignment,
+            min_std=self.min_std,
         )
         return parameters

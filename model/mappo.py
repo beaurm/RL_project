@@ -117,6 +117,8 @@ class MAPPO(PPO):
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(self.policy.parameters(), self.max_grad_norm)
                 self.policy.optimizer.step()
+                if hasattr(self.policy, "apply_std_floor"):
+                    self.policy.apply_std_floor()
 
             self._n_updates += 1
             if not continue_training:

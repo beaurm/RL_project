@@ -210,6 +210,13 @@ class PursuitEvasionSimulator:
         all_captured = np.all(state.evader_status == Status.CAPTURED, axis=1)
         terminated = running & ((newly_scored > 0) | all_captured)
         truncated = running & ~terminated & (state.step_count >= config.max_steps)
+
+        survived_steps = (running & (newly_scored == 0)).astype(np.float64)
+        survived_steps += np.where(
+            running & all_captured & (newly_scored == 0),
+            np.maximum(config.max_steps - state.step_count, 0),
+            0,
+        )
         new_evader_collisions = evader_collision_events & ~self._evader_collision_recorded
         new_evader_boundaries = evader_boundary_events & ~self._evader_boundary_recorded
         new_pursuer_collisions = pursuer_collision_events & ~self._pursuer_collision_recorded
@@ -222,6 +229,7 @@ class PursuitEvasionSimulator:
             new_evader_collisions.sum(axis=1),
             new_evader_boundaries.sum(axis=1),
             new_pursuer_collisions.sum(axis=1),
+            survived_steps,
             config,
         )
         just_finished = terminated | truncated

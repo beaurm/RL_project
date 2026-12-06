@@ -56,6 +56,9 @@ class EnvConfig:
     reward_evader_boundary: float = 5.0
     reward_pursuer_collision: float = 20.0
 
+    # --- addition to the paper's reward (0 = off, the paper's reward) ---
+    reward_survival: float = 0.0
+
     # --- Scripted evader behaviour (see pursuit_env.evaders.EVADER_POLICIES) ---
     evader_policy: str = "goal_seeker"
     evader_policy_arguments: dict[str, Any] = field(default_factory=dict)
@@ -79,6 +82,8 @@ class EnvConfig:
             raise ValueError("physics_substeps and max_steps must be >= 1")
         if self.n_pursuers < 1 or self.n_evaders < 1:
             raise ValueError("need at least one pursuer and one evader")
+        if self.reward_survival < 0:
+            raise ValueError("reward_survival must be >= 0")
         if not 0.0 <= self.collision_bounciness <= 1.0:
             raise ValueError("collision_bounciness must be in [0, 1]")
         if self.evader_spawn_min_distance > self.evader_spawn_max_distance:
