@@ -81,7 +81,7 @@ class BatchedPursuitVecEnv(VecEnv):
                 "capture_success": captured_count == self.config.n_evaders and scored_count == 0,
                 "evader_score_success": scored_count > 0,
                 "TimeLimit.truncated": bool(
-                    truncated[index] and not terminated[index] and self.config.reward_survival == 0
+                    truncated[index] and not terminated[index]
                 ),
             }
             if dones[index]:
