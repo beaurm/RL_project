@@ -1,0 +1,2 @@
+capture_success,goal_defended,evader_score_success,captured_fraction,scored_fraction,timeout,episode_return,episode_length,capture_success_ci_low,capture_success_ci_high
+0.116,0.116,0.884,0.324,0.454,0.0,1.6588666666666654,30.48,0.09081324505614743,0.14704246197558635
