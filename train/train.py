@@ -216,7 +216,6 @@ def train_model(config: dict[str, Any]) -> PPO:
         "target_assignment": bool(policy_settings.get("target_assignment", True)),
         "activation_fn": activation,
         "log_std_init": float(policy_settings.get("log_std_init", -0.5)),
-        "min_std": None if policy_settings.get("min_std") is None else float(policy_settings["min_std"]),
         "ortho_init": False,
     }
     ppo_settings = training.get("ppo", {})
