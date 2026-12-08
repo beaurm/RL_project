@@ -56,7 +56,7 @@ class EnvConfig:
     reward_evader_boundary: float = 5.0
     reward_pursuer_collision: float = 20.0
 
-    # --- addition to the paper's reward (0 = off, the paper's reward) ---
+    # --- addition to the paper's reward, gives reward every survived step ---
     reward_survival: float = 0.0
 
     # --- Scripted evader behaviour (see pursuit_env.evaders.EVADER_POLICIES) ---

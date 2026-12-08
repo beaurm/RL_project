@@ -1,4 +1,4 @@
-"""Negative of the paper's shared evader-team event reward, plus an optional survival bonus."""
+"""Negative of the paper's shared evader-team event reward, plus a survival bonus."""
 
 from __future__ import annotations
 
