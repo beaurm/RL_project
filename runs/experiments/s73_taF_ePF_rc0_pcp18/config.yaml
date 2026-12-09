@@ -1,0 +1,86 @@
+experiment_name: s73_taF_ePF_rc0_pcp18
+output:
+  runs_dir: runs/experiments
+environment:
+  arena_size: 10.0
+  time_step: 0.1
+  physics_substeps: 4
+  max_steps: 100
+  n_pursuers: 3
+  n_evaders: 2
+  pursuer_max_speed: 1.0
+  pursuer_max_acceleration: 2.0
+  speed_ratio: 1.5
+  acceleration_ratio: 1.0
+  agent_radius: 0.1
+  capture_radius: 0.3
+  goal_radius: 0.5
+  evader_collision_radius: 0.2
+  pursuer_collisions: true
+  collision_bounciness: 0.0
+  goal_at_center: true
+  goal_margin: 3.0
+  pursuer_spawn_radius: 1.5
+  evader_spawn_min_distance: 3.5
+  evader_spawn_max_distance: 4.5
+  reward_evader_success: 30.0
+  reward_pursuer_collision: 18.0
+  reward_evader_collision: 5.0
+  reward_capture: 0.0
+  reward_evader_boundary: 1.0
+  reward_survival: 0.6
+  evader_policy: potential_field
+  evader_policy_arguments:
+    goal_weight: 1.0
+    repel_weight: 1.0
+    repel_radius: 2.0
+training:
+  total_timesteps: 50000000
+  n_envs: 128
+  seed: 73
+  device: cuda
+  verbose: 1
+  progress_bar: true
+  policy:
+    actor_hidden_sizes:
+    - 512
+    - 512
+    critic_hidden_sizes:
+    - 512
+    - 512
+    activation: ReLU
+    target_assignment: false
+    log_std_init: -0.5
+  ppo:
+    learning_rate: 0.0001
+    n_steps: 256
+    batch_size: 4096
+    n_epochs: 5
+    gamma: 0.99
+    gae_lambda: 0.95
+    clip_range: 0.05
+    ent_coef: 0.001
+    vf_coef: 0.5
+    max_grad_norm: 0.5
+    target_kl: 0.01
+evaluation:
+  frequency: 250000
+  validation_episodes: 100
+  validation_seed: 10000
+  episodes: 500
+  seed: 20000
+rendering:
+  make_gifs: true
+  seeds:
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  - 6
+  - 7
+  - 8
+  - 9
+  - 10
+  fps: 20
+  trail_length: 40

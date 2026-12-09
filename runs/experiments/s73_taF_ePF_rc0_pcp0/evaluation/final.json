@@ -1,0 +1,12 @@
+{
+  "capture_success": 0.0,
+  "goal_defended": 0.994,
+  "evader_score_success": 0.006,
+  "captured_fraction": 0.001,
+  "scored_fraction": 0.003,
+  "timeout": 0.994,
+  "episode_return": 11.35679999999998,
+  "episode_length": 99.674,
+  "capture_success_ci_low": 0.0,
+  "capture_success_ci_high": 0.007624618530903363
+}
